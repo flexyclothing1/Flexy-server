@@ -1,0 +1,234 @@
+// ERP Phase 2: warehouses and inventory.
+//
+// Stock rule: every stock change goes through lib/inventory.ts (moveStock /
+// reverseStock), which writes a StockMovement row and keeps three cached
+// totals in step: ProductWarehouse.qty, ProductVariant.quantity and
+// Product.stock. Quantities are whole pieces (Int), like Product.stock.
+
+// A physical stock location. Exactly one is the default: online orders and
+// POS sales are fulfilled from it first.
+model Warehouse {
+  id        String   @id @default(uuid())
+  name      String // unique among active warehouses (checked in the service)
+  phone     String?
+  email     String?
+  address   String
+  isDefault Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  stocks       ProductWarehouse[]
+  movements    StockMovement[]
+  transfersOut Transfer[]         @relation("TransferFrom")
+  transfersIn  Transfer[]         @relation("TransferTo")
+  adjustments  Adjustment[]
+  stockCounts  StockCount[]
+
+  @@index([isActive])
+  @@map("warehouses")
+}
+
+// Current stock of one product (or one variant) in one warehouse.
+// variantKey = variantId, or "" for a simple product, so the unique key
+// also works for simple products (Postgres treats NULLs as distinct).
+model ProductWarehouse {
+  id          String          @id @default(uuid())
+  productId   String
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId   String?
+  variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  variantKey  String          @default("")
+  warehouseId String
+  warehouse   Warehouse       @relation(fields: [warehouseId], references: [id])
+  qty         Int             @default(0)
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([productId, variantKey, warehouseId])
+  @@index([warehouseId])
+  @@index([variantId])
+  @@map("product_warehouses")
+}
+
+enum StockMoveType {
+  OPENING
+  PURCHASE
+  PURCHASE_RETURN
+  SALE
+  SALE_RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUSTMENT_PLUS
+  ADJUSTMENT_MINUS
+}
+
+// Append-only stock ledger. qty is signed: + in, - out.
+// sourceType: "order" | "order-cancel" | "order-edit" | "order-return" |
+// "transfer" | "adjustment" | "product" | "low-stock" | "opening"
+model StockMovement {
+  id           String        @id @default(uuid())
+  date         DateTime      @default(now())
+  type         StockMoveType
+  productId    String
+  product      Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  // Plain id (no relation) so history survives a deleted variant
+  variantId    String?
+  warehouseId  String
+  warehouse    Warehouse     @relation(fields: [warehouseId], references: [id])
+  qty          Int
+  unitCost     Decimal?      @db.Decimal(14, 2)
+  sourceType   String
+  sourceId     String
+  // A line inside the source document (e.g. an order item)
+  sourceItemId String?
+  note         String?
+  createdById  String?
+  createdAt    DateTime      @default(now())
+
+  @@index([productId, warehouseId])
+  @@index([warehouseId, date])
+  @@index([sourceType, sourceId])
+  @@map("stock_movements")
+}
+
+// Daily counters for reference numbers: TR-20261030-0001
+model DocumentSequence {
+  prefix String
+  day    String // "20261030"
+  lastNo Int    @default(0)
+
+  @@id([prefix, day])
+  @@map("document_sequences")
+}
+
+enum TransferStatus {
+  PENDING // planned, nothing moved
+  SENT // left the source warehouse, in transit
+  COMPLETED // arrived at the destination
+}
+
+model Transfer {
+  id              String         @id @default(uuid())
+  referenceNo     String         @unique
+  date            DateTime
+  status          TransferStatus
+  fromWarehouseId String
+  fromWarehouse   Warehouse      @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
+  toWarehouseId   String
+  toWarehouse     Warehouse      @relation("TransferTo", fields: [toWarehouseId], references: [id])
+  itemCount       Int
+  totalQty        Int
+  totalTax        Decimal        @db.Decimal(14, 2)
+  totalCost       Decimal        @db.Decimal(14, 2)
+  shippingCost    Decimal        @default(0) @db.Decimal(14, 2)
+  grandTotal      Decimal        @db.Decimal(14, 2)
+  document        String?
+  note            String?
+  createdById     String?
+  createdBy       User?          @relation("TransferCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  items TransferItem[]
+
+  @@index([date])
+  @@index([fromWarehouseId])
+  @@index([toWarehouseId])
+  @@map("transfers")
+}
+
+model TransferItem {
+  id          String          @id @default(uuid())
+  transferId  String
+  transfer    Transfer        @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product         @relation(fields: [productId], references: [id])
+  variantId   String?
+  variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  qty         Int
+  netUnitCost Decimal         @db.Decimal(14, 2)
+  taxRate     Decimal         @default(0) @db.Decimal(5, 2)
+  tax         Decimal         @db.Decimal(14, 2)
+  total       Decimal         @db.Decimal(14, 2)
+
+  @@index([transferId])
+  @@map("transfer_items")
+}
+
+model Adjustment {
+  id           String      @id @default(uuid())
+  referenceNo  String      @unique
+  date         DateTime
+  warehouseId  String
+  warehouse    Warehouse   @relation(fields: [warehouseId], references: [id])
+  // Set when the adjustment was created from a stock count
+  stockCountId String?
+  stockCount   StockCount? @relation(fields: [stockCountId], references: [id], onDelete: SetNull)
+  itemCount    Int
+  totalQty     Int // sum of line quantities (always positive)
+  document     String?
+  note         String?
+  createdById  String?
+  createdBy    User?       @relation("AdjustmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  items AdjustmentItem[]
+
+  @@index([date])
+  @@index([warehouseId])
+  @@map("adjustments")
+}
+
+enum AdjustmentAction {
+  ADD
+  SUBTRACT
+}
+
+model AdjustmentItem {
+  id           String           @id @default(uuid())
+  adjustmentId String
+  adjustment   Adjustment       @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  productId    String
+  product      Product          @relation(fields: [productId], references: [id])
+  variantId    String?
+  variant      ProductVariant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  qty          Int // always positive; action gives the direction
+  action       AdjustmentAction
+
+  @@index([adjustmentId])
+  @@map("adjustment_items")
+}
+
+enum StockCountType {
+  FULL
+  PARTIAL
+}
+
+// Count the shelves: download the expected stock as CSV, fill in Counted,
+// upload it back, review the differences, then fix them with an adjustment.
+model StockCount {
+  id          String         @id @default(uuid())
+  referenceNo String         @unique
+  warehouseId String
+  warehouse   Warehouse      @relation(fields: [warehouseId], references: [id])
+  type        StockCountType
+  categoryIds String[]       @default([])
+  brandIds    String[]       @default([])
+  // Snapshot taken at creation: [{ productId, variantId, name, variant, code, expected }]
+  items       Json
+  // Uploaded CSV with Counted filled in
+  finalCsv    String?        @db.Text
+  finalizedAt DateTime?
+  isAdjusted  Boolean        @default(false)
+  note        String?
+  createdById String?
+  createdBy   User?          @relation("StockCountCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  adjustments Adjustment[]
+
+  @@index([warehouseId])
+  @@map("stock_counts")
+}

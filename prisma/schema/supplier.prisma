@@ -1,0 +1,52 @@
+// Vendors we buy stock from (ERP Phase 1). Master data: never hard-deleted,
+// deactivated with isActive = false. Company name and email are unique among
+// active suppliers only, checked in the service layer.
+model Supplier {
+  id             String  @id @default(uuid())
+  name           String // contact person
+  companyName    String
+  vatNumber      String?
+  email          String
+  phone          String
+  address        String
+  city           String
+  state          String?
+  postalCode     String?
+  country        String?
+  image          String?
+  // Amount we already owed this supplier before using the system
+  openingBalance Decimal @default(0) @db.Decimal(14, 2)
+  note           String?
+  isActive       Boolean @default(true)
+
+  createdById String?
+  createdBy   User?   @relation("SupplierCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  products ProductSupplier[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+  @@index([companyName])
+  @@index([email])
+  @@map("suppliers")
+}
+
+// Which supplier sells which product, and at what price
+model ProductSupplier {
+  id          String   @id @default(uuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplierId  String
+  supplier    Supplier @relation(fields: [supplierId], references: [id])
+  supplierSku String?
+  price       Decimal  @db.Decimal(14, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, supplierId])
+  @@index([supplierId])
+  @@map("product_suppliers")
+}
