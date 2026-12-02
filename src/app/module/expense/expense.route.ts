@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { Role } from "../../../generated/prisma/enums";
+import { csvUpload } from "../../config/csvUpload.config";
 import { checkAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { ExpenseController } from "./expense.controller";
 import {
+  bulkDeleteExpenseCategoryZodSchema,
   createExpenseCategoryZodSchema,
   createExpenseZodSchema,
   updateExpenseCategoryZodSchema,
@@ -15,17 +17,15 @@ const router = Router();
 router.use(checkAuth(Role.ADMIN, Role.SUPER_ADMIN));
 
 // Expense Categories
-router.post(
-  "/categories",
-  validateRequest(createExpenseCategoryZodSchema),
-  ExpenseController.createCategory,
-);
+router.post("/categories", validateRequest(createExpenseCategoryZodSchema), ExpenseController.createCategory);
 router.get("/categories", ExpenseController.getMyCategories);
-router.patch(
-  "/categories/:id",
-  validateRequest(updateExpenseCategoryZodSchema),
-  ExpenseController.updateCategory,
+router.post(
+  "/categories/bulk-delete",
+  validateRequest(bulkDeleteExpenseCategoryZodSchema),
+  ExpenseController.bulkDeleteCategories,
 );
+router.post("/categories/import", csvUpload.single("file"), ExpenseController.importCategories);
+router.patch("/categories/:id", validateRequest(updateExpenseCategoryZodSchema), ExpenseController.updateCategory);
 router.delete("/categories/:id", ExpenseController.deleteCategory);
 
 // Expense Report

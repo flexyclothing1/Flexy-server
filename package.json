@@ -15,6 +15,7 @@
     "push": "prisma db push",
     "pull": "prisma db pull",
     "format": "prettier --write .",
+    "vercel-build": "npm run build",
     "build": "prisma generate && tsup src/index.ts src/server.ts --format esm --platform node --target node20 --outDir dist --external pg-native",
     "postinstall": "prisma generate"
   },

@@ -48,6 +48,12 @@ const applyStockTargets = async (
     note: opening ? "Opening stock" : "Stock changed on the product form",
   });
 
+// Each variant books its opening stock as several queries (movement, warehouse
+// row, totals). Against a remote database a 4-5 variant product takes longer
+// than Prisma's 5s default, so give these transactions the same room as the
+// other stock-moving services.
+const STOCK_TX_OPTIONS = { timeout: 30_000, maxWait: 10_000 };
+
 const createProduct = async (payload: any) => {
   // 1. Verify category exists
   const category = await prisma.category.findUnique({
@@ -109,7 +115,7 @@ const createProduct = async (payload: any) => {
         variants: true,
       },
     });
-  });
+  }, STOCK_TX_OPTIONS);
 };
 
 const generateSku = async () => {
@@ -179,9 +185,6 @@ const getAllProducts = async (queryParams: IQueryParams) => {
       filter.sortOrder = "desc";
     } else if (sortBy === "newest") {
       filter.sortBy = "createdAt";
-      filter.sortOrder = "desc";
-    } else if (sortBy === "popularity") {
-      filter.sortBy = "reviews"; 
       filter.sortOrder = "desc";
     }
   }
@@ -276,9 +279,15 @@ const getProductById = async (id: string) => {
   return product;
 };
 
+// The storefront product page. Deleted and draft products are not public, so
+// they come back as "not found" (the page then answers 404 and search
+// engines drop it from their index).
 const getProductBySlug = async (slug: string) => {
-  const product = await prisma.product.findUnique({
-    where: { slug },
+  const product = await prisma.product.findFirst({
+    where: {
+      slug,
+      status: { in: [ProductStatus.ACTIVE, ProductStatus.OUT_OF_STOCK] },
+    },
     include: {
       category: true,
       brand: true,
@@ -381,7 +390,7 @@ const updateProduct = async (id: string, payload: any) => {
         variants: true,
       },
     });
-  });
+  }, STOCK_TX_OPTIONS);
 
   return updatedProduct;
 };

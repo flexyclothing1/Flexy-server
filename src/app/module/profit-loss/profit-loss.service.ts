@@ -78,9 +78,9 @@ const getProfitLossSummary = async () => {
 
   const expenses = await prisma.expense.findMany({
     where: { shopId },
-    select: { price: true, date: true },
+    select: { amount: true, date: true },
   });
-  const expenseEntries = expenses.map((expense) => ({ amount: expense.price, date: expense.date }));
+  const expenseEntries = expenses.map((expense) => ({ amount: Number(expense.amount), date: expense.date }));
 
   const sales = sumByPeriod(salesEntries);
   const cost = sumByPeriod(costEntries);

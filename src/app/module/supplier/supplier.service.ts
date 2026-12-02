@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import status from "http-status";
 import { Prisma } from "../../../generated/prisma/client";
+import { RefundMode } from "../../../generated/prisma/enums";
 import { prisma } from "../../lib/prisma";
 import AppError from "../../errorHelpers/AppError";
 import { IQueryParams } from "../../interfaces/query.interface";
@@ -68,20 +69,35 @@ const assertUniqueAmongActive = async (
 };
 
 // Due = opening balance + purchases - payments - returns adjusted against due.
-// Purchases, payments and returns arrive with the Purchase module (Phase 4);
-// until then they are zero.
-const getSupplierTotals = async (supplier: { openingBalance: Prisma.Decimal }) => {
+// Returns refunded in cash go to a money account and do NOT reduce the due.
+const getSupplierTotals = async (supplier: { id: string; openingBalance: Prisma.Decimal }) => {
+  const [purchases, returns] = await Promise.all([
+    prisma.purchase.aggregate({
+      where: { supplierId: supplier.id },
+      _sum: { grandTotal: true, paidAmount: true },
+      _count: true,
+    }),
+    prisma.purchaseReturn.groupBy({
+      by: ["refundMode"],
+      where: { supplierId: supplier.id },
+      _sum: { grandTotal: true },
+    }),
+  ]);
   const zero = new Prisma.Decimal(0);
-  const totalPurchased = zero;
-  const totalPaid = zero;
-  const totalReturned = zero;
+  const totalPurchased = purchases._sum.grandTotal ?? zero;
+  const totalPaid = purchases._sum.paidAmount ?? zero;
+  const returnedOf = (mode: RefundMode) => returns.find((r) => r.refundMode === mode)?._sum.grandTotal ?? zero;
+  const totalReturned = returnedOf(RefundMode.CASH).plus(returnedOf(RefundMode.ADJUST_DUE));
+  const returnedAgainstDue = returnedOf(RefundMode.ADJUST_DUE);
 
   return {
     openingBalance: supplier.openingBalance,
+    purchaseCount: purchases._count,
     totalPurchased,
     totalPaid,
     totalReturned,
-    due: supplier.openingBalance.plus(totalPurchased).minus(totalPaid).minus(totalReturned),
+    returnedAgainstDue,
+    due: supplier.openingBalance.plus(totalPurchased).minus(totalPaid).minus(returnedAgainstDue),
   };
 };
 
@@ -203,7 +219,6 @@ const getSupplierById = async (id: string) => {
 
 // One row per event with a running balance: opening balance (+), purchase
 // (+ grand total), payment (- amount), return adjusted against due (- total).
-// Only the opening balance exists until Phase 4 adds purchases.
 const getSupplierLedger = async (id: string, from?: string, to?: string) => {
   const supplier = await findSupplierOrThrow(id);
 
@@ -235,6 +250,44 @@ const getSupplierLedger = async (id: string, from?: string, to?: string) => {
       credit: zero,
     },
   ];
+
+  const [purchases, payments, returns] = await Promise.all([
+    prisma.purchase.findMany({
+      where: { supplierId: id },
+      select: { id: true, date: true, referenceNo: true, grandTotal: true },
+    }),
+    prisma.payment.findMany({
+      where: { purchase: { supplierId: id } },
+      select: { date: true, reference: true, amount: true, method: true, purchase: { select: { referenceNo: true } } },
+    }),
+    prisma.purchaseReturn.findMany({
+      where: { supplierId: id, refundMode: RefundMode.ADJUST_DUE },
+      select: { date: true, referenceNo: true, grandTotal: true },
+    }),
+  ]);
+  for (const p of purchases) {
+    events.push({ date: p.date, type: "PURCHASE", reference: p.referenceNo, description: "Purchase", debit: p.grandTotal, credit: zero });
+  }
+  for (const p of payments) {
+    events.push({
+      date: p.date,
+      type: "PAYMENT",
+      reference: p.reference,
+      description: `Payment for ${p.purchase?.referenceNo ?? "purchase"} (${p.method.toLowerCase().replace("_", " ")})`,
+      debit: zero,
+      credit: p.amount,
+    });
+  }
+  for (const r of returns) {
+    events.push({
+      date: r.date,
+      type: "RETURN",
+      reference: r.referenceNo,
+      description: "Purchase return adjusted against due",
+      debit: zero,
+      credit: r.grandTotal,
+    });
+  }
   events.sort((a, b) => a.date.getTime() - b.date.getTime());
 
   // Events before the range are carried in as the brought-forward balance
@@ -259,6 +312,21 @@ const getSupplierLedger = async (id: string, from?: string, to?: string) => {
     entries,
     closingBalance: entries.length ? entries[entries.length - 1].balance : broughtForward,
   };
+};
+
+// Payments made to this supplier (profile tab)
+const getSupplierPayments = async (id: string, queryParams: IQueryParams) => {
+  await findSupplierOrThrow(id);
+  return new QueryBuilder(prisma.payment, { sortBy: "date", ...queryParams }, { searchableFields: ["reference"] })
+    .search()
+    .where({ purchase: { supplierId: id } })
+    .include({
+      purchase: { select: { id: true, referenceNo: true } },
+      account: { select: { id: true, name: true } },
+    })
+    .sort()
+    .paginate()
+    .execute();
 };
 
 // ── Update ───────────────────────────────────────────────────────────
@@ -435,6 +503,7 @@ export const SupplierService = {
   searchSuppliers,
   getSupplierById,
   getSupplierLedger,
+  getSupplierPayments,
   updateSupplier,
   deleteSupplier,
   bulkDeleteSuppliers,

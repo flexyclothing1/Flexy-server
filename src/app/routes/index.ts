@@ -53,6 +53,12 @@ import { WarehouseRoutes } from "../module/warehouse/warehouse.route";
 import { TransferRoutes } from "../module/transfer/transfer.route";
 import { AdjustmentRoutes } from "../module/adjustment/adjustment.route";
 import { StockCountRoutes } from "../module/stock-count/stockCount.route";
+import { AccountRoutes } from "../module/account/account.route";
+import { MoneyTransferRoutes } from "../module/money-transfer/moneyTransfer.route";
+import { PurchaseRoutes } from "../module/purchase/purchase.route";
+import { PurchaseReturnRoutes } from "../module/purchase-return/purchaseReturn.route";
+import { HrmRoutes } from "../module/hrm/hrm.route";
+import { ErpReportRoutes } from "../module/erp-report/erpReport.route";
 
 const router = Router();
 
@@ -110,5 +116,11 @@ router.use("/warehouses", WarehouseRoutes);
 router.use("/transfers", TransferRoutes);
 router.use("/adjustments", AdjustmentRoutes);
 router.use("/stock-counts", StockCountRoutes);
+router.use("/accounts", AccountRoutes);
+router.use("/money-transfers", MoneyTransferRoutes);
+router.use("/purchases", PurchaseRoutes);
+router.use("/purchase-returns", PurchaseReturnRoutes);
+router.use("/hrm", HrmRoutes);
+router.use("/erp-reports", ErpReportRoutes);
 
 export const IndexRoutes = router;

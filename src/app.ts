@@ -22,10 +22,11 @@ if (envVars.SENTRY_DSN) {
   Sentry.init({
     dsn: envVars.SENTRY_DSN,
     integrations: [nodeProfilingIntegration()],
-    // Performance Monitoring
-    tracesSampleRate: 1.0, //  Capture 100% of the transactions
-    // Set sampling rate for profiling - this is relative to tracesSampleRate
-    profilesSampleRate: 1.0,
+    // Performance monitoring. Tracing and profiling every request slows each
+    // one down, so production samples 10% (errors are always reported).
+    tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+    // Relative to tracesSampleRate
+    profilesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
   });
 
   // The request handler must be the first middleware on the app
@@ -37,6 +38,10 @@ app.set("view engine", "ejs");
 app.set("views", path.join(process.cwd(), "src/app/templates"));
 
 app.set("query parser", (str: string) => qs.parse(str));
+
+// On Vercel every request comes through its proxy: read the visitor's real IP
+// from X-Forwarded-For so the rate limiter counts each user separately
+if (process.env.VERCEL) app.set("trust proxy", 1);
 
 app.use(requestLogger);
 

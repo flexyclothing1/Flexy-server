@@ -1,4 +1,5 @@
 import status from "http-status";
+import { syncOrderPayment, undoOrderMoney } from "../../lib/salePayment";
 import { BlockedPhoneService, normalizePhone } from "../blocked-phone/blockedPhone.service";
 import { prisma } from "../../lib/prisma";
 import AppError from "../../errorHelpers/AppError";
@@ -514,9 +515,14 @@ const updatePaymentStatus = async (id: string, paymentStatus: PaymentStatus) => 
   const existingOrder = await prisma.order.findUnique({ where: { id } });
   if (!existingOrder) throw new AppError(status.NOT_FOUND, "Order not found");
 
-  const updatedOrder = await prisma.order.update({
-    where: { id },
-    data: { paymentStatus: paymentStatus },
+  // The status change and its accounting entry (sale payment / refund) are one write
+  const updatedOrder = await prisma.$transaction(async (tx) => {
+    const order = await tx.order.update({
+      where: { id },
+      data: { paymentStatus: paymentStatus },
+    });
+    await syncOrderPayment(tx, order, existingOrder.paymentStatus, paymentStatus);
+    return order;
   });
 
   await NotificationService.notifyPaymentStatusChanged(updatedOrder, existingOrder.paymentStatus);
@@ -769,6 +775,8 @@ const deleteOrder = async (id: string) => {
     if (!order) throw new AppError(status.NOT_FOUND, "Order not found");
     // An order that never shipped gives its stock back
     await releaseStockForDeletedOrder(tx, order);
+    // Undo the order's sale payments and refunds in the money accounts
+    await undoOrderMoney(tx, id);
 
     // Delete order items first
     await tx.orderItem.deleteMany({

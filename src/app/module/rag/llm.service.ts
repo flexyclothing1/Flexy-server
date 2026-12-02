@@ -56,6 +56,9 @@ export const extractJson = <T = any>(
   return null;
 };
 
+// One earlier turn of a chat, oldest first
+export type ChatTurn = { role: "user" | "assistant"; content: string };
+
 export class LLMService {
   private apiKey: string;
   private apiUrl: string = "https://openrouter.ai/api/v1";
@@ -82,12 +85,17 @@ export class LLMService {
     asJson: boolean = false,
     // Replaces the default instructions (used by the storefront chatbot)
     systemOverride?: string,
+    // Chatbot only: earlier turns of the conversation and a livelier temperature
+    chat?: { history?: ChatTurn[]; temperature?: number },
   ) {
     try {
       let fullPrompt =
-        context.length > 0
-          ? `Context information:\n${context.join("\n\n")}\n\nQuestion: ${prompt}\n\nAnswer based on the context above.`
-          : prompt;
+        context.length === 0
+          ? prompt
+          : chat
+            ? // Chat: the store info is reference material, not the only topic
+              `Store information (use what is relevant; it may not cover the message):\n${context.join("\n\n")}\n\nCustomer message: ${prompt}`
+            : `Context information:\n${context.join("\n\n")}\n\nQuestion: ${prompt}\n\nAnswer based on the context above.`;
 
       if (asJson) {
         fullPrompt += `\n\nReturn ONLY a valid JSON object. Do not include any markdown formatting like \`\`\`json.`;
@@ -110,12 +118,13 @@ export class LLMService {
             role: "system",
             content: systemMessage,
           },
+          ...(chat?.history ?? []),
           {
             role: "user",
             content: fullPrompt,
           },
         ],
-        temperature: 0.1,
+        temperature: chat?.temperature ?? 0.1,
         max_tokens: asJson ? 4000 : 1500,
         // Reasoning models: think briefly and keep the thinking out of the
         // reply, so it doesn't leak in front of the JSON. Others ignore this.

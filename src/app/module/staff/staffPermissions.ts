@@ -52,6 +52,38 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    group: "Purchases",
+    permissions: [
+      { key: "purchase.view", label: "View purchases" },
+      { key: "purchase.create", label: "Add purchases" },
+      { key: "purchase.update", label: "Edit purchases" },
+      { key: "purchase.delete", label: "Delete purchases" },
+      { key: "purchase.payment", label: "Add & manage purchase payments" },
+      { key: "purchaseReturn.manage", label: "Manage purchase returns" },
+    ],
+  },
+  {
+    group: "Accounting",
+    permissions: [
+      { key: "account.view", label: "View accounts, balance sheet & account statement" },
+      { key: "account.manage", label: "Add, edit & deactivate money accounts" },
+      { key: "moneyTransfer.manage", label: "Transfer money between accounts" },
+      { key: "expense.manage", label: "Manage expenses & expense categories" },
+    ],
+  },
+  {
+    group: "HRM",
+    permissions: [
+      { key: "department.manage", label: "Manage departments" },
+      { key: "employee.view", label: "View employees" },
+      { key: "employee.manage", label: "Add, edit & deactivate employees" },
+      { key: "attendance.manage", label: "Record attendance" },
+      { key: "holiday.approve", label: "Approve leave requests" },
+      { key: "payroll.manage", label: "Pay salaries (payroll)" },
+      { key: "hrm.setting", label: "HRM settings (working hours)" },
+    ],
+  },
+  {
     group: "Marketing",
     permissions: [
       { key: "coupon.manage", label: "Manage coupons" },
@@ -68,10 +100,9 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
-    group: "Reports & Expenses",
+    group: "Reports",
     permissions: [
       { key: "report.view", label: "View reports & analytics" },
-      { key: "expense.manage", label: "Manage expenses" },
     ],
   },
   {
@@ -165,6 +196,10 @@ export const requiredStaffPermission = (path: string, method: string): Rule => {
         : "pos.use";
 
     case "suppliers":
+      // Supplier dropdown in purchase / return forms
+      if (sub.startsWith("/search")) {
+        return ["supplier.view", "purchase.create", "purchase.update", "purchaseReturn.manage"];
+      }
       if (method === "DELETE" || sub.startsWith("/bulk-delete")) return "supplier.delete";
       if (isRead(method)) {
         // The ledger doubles as the supplier report
@@ -181,7 +216,18 @@ export const requiredStaffPermission = (path: string, method: string): Rule => {
       if (sub.startsWith("/movements")) return ["warehouse.view", "report.view"];
       // Warehouse dropdowns and the product picker in stock documents
       if (sub.startsWith("/options") || sub.endsWith("/items")) {
-        return ["warehouse.view", "transfer.manage", "adjustment.manage", "stockCount.manage"];
+        return [
+          "warehouse.view",
+          "transfer.manage",
+          "adjustment.manage",
+          "stockCount.manage",
+          "purchase.view",
+          "purchase.create",
+          "purchase.update",
+          "purchaseReturn.manage",
+          "expense.manage",
+          "report.view",
+        ];
       }
       return "warehouse.view";
     case "transfers":
@@ -190,6 +236,70 @@ export const requiredStaffPermission = (path: string, method: string): Rule => {
       return "adjustment.manage";
     case "stock-counts":
       return "stockCount.manage";
+
+    case "purchases":
+      if (sub.startsWith("/products")) return ["purchase.create", "purchase.update", "purchaseReturn.manage"];
+      if (sub.startsWith("/payments") || sub.endsWith("/payments")) {
+        return isRead(method) ? ["purchase.view", "purchase.payment"] : "purchase.payment";
+      }
+      if (isRead(method)) return ["purchase.view", "purchaseReturn.manage"];
+      if (method === "DELETE") return "purchase.delete";
+      if (method === "POST") return "purchase.create";
+      return "purchase.update";
+    case "purchase-returns":
+      return "purchaseReturn.manage";
+
+    case "accounts":
+      if (sub.startsWith("/options")) {
+        return [
+          "account.view",
+          "account.manage",
+          "purchase.payment",
+          "purchaseReturn.manage",
+          "expense.manage",
+          "payroll.manage",
+          "moneyTransfer.manage",
+          "report.view",
+        ];
+      }
+      if (sub.startsWith("/settings")) return isRead(method) ? ["account.view", "setting.manage"] : "setting.manage";
+      if (sub.startsWith("/balance-sheet") || sub.startsWith("/statement")) return ["account.view", "report.view"];
+      return isRead(method) ? "account.view" : "account.manage";
+    case "money-transfers":
+      return "moneyTransfer.manage";
+
+    case "hrm": {
+      const [, area = ""] = sub.split("/");
+      switch (area) {
+        case "settings":
+          return isRead(method) ? ["hrm.setting", "attendance.manage"] : "hrm.setting";
+        case "departments":
+          return sub.startsWith("/departments/options")
+            ? ["department.manage", "employee.view", "employee.manage", "attendance.manage", "payroll.manage", "report.view"]
+            : "department.manage";
+        case "employees":
+          if (sub.startsWith("/employees/options")) {
+            return ["employee.view", "employee.manage", "attendance.manage", "payroll.manage", "report.view"];
+          }
+          return isRead(method) ? ["employee.view", "employee.manage"] : "employee.manage";
+        case "attendances":
+          return "attendance.manage";
+        case "holidays":
+          // Anyone may request leave and see their own; approving needs the permission
+          return sub.endsWith("/approve") ? "holiday.approve" : null;
+        case "payrolls":
+          return "payroll.manage";
+        default:
+          return undefined;
+      }
+    }
+
+    case "erp-reports":
+      if (sub.startsWith("/dashboard")) return "dashboard.view";
+      if (sub.startsWith("/attendance")) return ["report.view", "attendance.manage"];
+      if (sub.startsWith("/payroll")) return ["report.view", "payroll.manage"];
+      if (sub.startsWith("/supplier")) return ["report.view", "supplier.view"];
+      return "report.view";
 
     case "coupons":
       return "coupon.manage";

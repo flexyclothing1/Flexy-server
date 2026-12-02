@@ -1,4 +1,5 @@
 import status from "http-status";
+import { recordSalePayment } from "../../lib/salePayment";
 import { prisma } from "../../lib/prisma";
 import AppError from "../../errorHelpers/AppError";
 import { OrderStatus, PaymentStatus, OrderType, ProductStatus } from "../../../generated/prisma/enums";
@@ -223,6 +224,9 @@ const createPosOrder = async (
       // Take the stock (default warehouse first), recorded in the stock ledger
       await takeOrderItemStock(tx, newOrder.id, orderItem);
     }
+
+    // The sale is paid at the counter: record it in the mapped money account
+    await recordSalePayment(tx, orderWithNumber, { change: payload.payment.change });
 
     // Clear POS cart
     await tx.posCartItem.deleteMany({

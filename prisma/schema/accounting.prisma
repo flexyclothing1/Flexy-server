@@ -1,0 +1,141 @@
+// ERP Phase 3: a cash and bank book (not double-entry bookkeeping).
+//
+// Money rule: every money event goes through lib/ledger.ts (postTransaction /
+// reverseTransactions), which writes an AccountTransaction row and keeps the
+// cached MoneyAccount.balance in step. CREDIT = money in, DEBIT = money out.
+//
+// Named MoneyAccount because "Account" is Better Auth's login-provider table.
+
+enum TxDirection {
+  CREDIT // money in
+  DEBIT // money out
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  CHEQUE
+  BANK
+  MOBILE_BANKING
+  GIFT_CARD
+  DEPOSIT
+  OTHER
+}
+
+// A money account: cash drawer, bank account, bKash merchant wallet, ...
+model MoneyAccount {
+  id             String   @id @default(uuid())
+  accountNo      String // unique among active accounts (checked in the service)
+  name           String
+  initialBalance Decimal  @default(0) @db.Decimal(14, 2)
+  // Cache of SUM(CREDIT) - SUM(DEBIT), maintained by postTransaction
+  balance        Decimal  @default(0) @db.Decimal(14, 2)
+  note           String?
+  // Preselected in payment, expense and payroll forms. The first account becomes default.
+  isDefault      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  transactions    AccountTransaction[]
+  payments        Payment[]
+  expenses        Expense[]
+  transfersOut    MoneyTransfer[]      @relation("MoneyTransferFrom")
+  transfersIn     MoneyTransfer[]      @relation("MoneyTransferTo")
+  purchaseReturns PurchaseReturn[]
+  payrolls        Payroll[]
+
+  @@index([isActive])
+  @@map("money_accounts")
+}
+
+// Append-only money ledger. amount is always positive; direction gives the sign.
+// sourceType: OPENING | SALE_PAYMENT | SALE_RETURN | PURCHASE_PAYMENT |
+// PURCHASE_RETURN | EXPENSE | PAYROLL | TRANSFER_IN | TRANSFER_OUT
+model AccountTransaction {
+  id          String       @id @default(uuid())
+  accountId   String
+  account     MoneyAccount @relation(fields: [accountId], references: [id])
+  date        DateTime
+  direction   TxDirection
+  amount      Decimal      @db.Decimal(14, 2)
+  sourceType  String
+  sourceId    String
+  // Human reference shown on the account statement (e.g. "PPR-20261103-0001")
+  reference   String?
+  note        String?
+  createdById String?
+  createdAt   DateTime     @default(now())
+
+  @@index([accountId, date])
+  @@index([sourceType, sourceId])
+  @@index([date])
+  @@map("account_transactions")
+}
+
+// One table for purchase payments (PPR-...) and order / sale payments (SPR-...)
+model Payment {
+  id          String        @id @default(uuid())
+  reference   String        @unique
+  date        DateTime
+  purchaseId  String?
+  purchase    Purchase?     @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  orderId     String?
+  order       Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  accountId   String
+  account     MoneyAccount  @relation(fields: [accountId], references: [id])
+  amount      Decimal       @db.Decimal(14, 2)
+  // paying amount - amount (cash handed back)
+  change      Decimal       @default(0) @db.Decimal(14, 2)
+  method      PaymentMethod
+  chequeNo    String?
+  // Gateway transaction id (SSLCommerz val_id, bKash trxID, ...)
+  gatewayRef  String?
+  note        String?
+  createdById String?
+  createdBy   User?         @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([purchaseId])
+  @@index([orderId])
+  @@index([accountId])
+  @@index([date])
+  @@map("payments")
+}
+
+model MoneyTransfer {
+  id            String       @id @default(uuid())
+  referenceNo   String       @unique
+  date          DateTime
+  fromAccountId String
+  fromAccount   MoneyAccount @relation("MoneyTransferFrom", fields: [fromAccountId], references: [id])
+  toAccountId   String
+  toAccount     MoneyAccount @relation("MoneyTransferTo", fields: [toAccountId], references: [id])
+  amount        Decimal      @db.Decimal(14, 2)
+  note          String?
+  createdById   String?
+  createdBy     User?        @relation("MoneyTransferCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([date])
+  @@map("money_transfers")
+}
+
+// Single row of ERP settings
+model ErpSetting {
+  id              String   @id @default("default")
+  // "ALL": staff see every document. "OWN": staff (not full admins) only see
+  // purchases, expenses, payroll and attendance they created.
+  staffAccess     String   @default("ALL")
+  // Official working hours; arriving after hrmCheckIn counts as LATE
+  hrmCheckIn      String   @default("10:00")
+  hrmCheckOut     String   @default("18:00")
+  // Order payment method -> MoneyAccount.id, e.g. { "COD": "...", "BKASH": "..." }.
+  // Unmapped methods land in the default account.
+  paymentAccounts Json     @default("{}")
+  updatedAt       DateTime @updatedAt
+
+  @@map("erp_settings")
+}

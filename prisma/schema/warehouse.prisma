@@ -18,12 +18,15 @@ model Warehouse {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  stocks       ProductWarehouse[]
-  movements    StockMovement[]
-  transfersOut Transfer[]         @relation("TransferFrom")
-  transfersIn  Transfer[]         @relation("TransferTo")
-  adjustments  Adjustment[]
-  stockCounts  StockCount[]
+  stocks          ProductWarehouse[]
+  movements       StockMovement[]
+  transfersOut    Transfer[]         @relation("TransferFrom")
+  transfersIn     Transfer[]         @relation("TransferTo")
+  adjustments     Adjustment[]
+  stockCounts     StockCount[]
+  purchases       Purchase[]
+  purchaseReturns PurchaseReturn[]
+  expenses        Expense[]
 
   @@index([isActive])
   @@map("warehouses")

@@ -5,7 +5,8 @@ import { IQueryParams } from "../../interfaces/query.interface";
 import { QueryBuilder } from "../../utils/QueryBuilder";
 import { NotificationService } from "../notification/notification.service";
 import { ShopService } from "../shop/shop.service";
-import { OrderStatus } from "../../../generated/prisma/enums";
+import { OrderStatus, PaymentStatus } from "../../../generated/prisma/enums";
+import { recordSaleRefund } from "../../lib/salePayment";
 import { restockReturnedItem } from "../order/orderStock";
 
 const processOrderReturn = async (
@@ -102,7 +103,7 @@ const processOrderReturn = async (
       data: { totalAmount: newTotalAmount },
     });
 
-    return tx.orderReturn.create({
+    const created = await tx.orderReturn.create({
       data: {
         orderId: order.id,
         shopId,
@@ -121,6 +122,15 @@ const processOrderReturn = async (
         },
       },
     });
+
+    // Money already received for this order goes back out of the account
+    if (order.paymentStatus === PaymentStatus.PAID) {
+      await recordSaleRefund(tx, order, refundAmount, {
+        userId: adminId,
+        note: `Return refund for order ${order.orderNumber ?? order.id}`,
+      });
+    }
+    return created;
   });
 
   await NotificationService.notifyOrderReturnProcessed(order, orderReturn.refundAmount);

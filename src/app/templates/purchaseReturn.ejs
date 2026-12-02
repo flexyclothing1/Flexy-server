@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Return details <%= referenceNo %></title>
+  </head>
+  <body style="margin: 0; padding: 0; background-color: #f4f6f9; font-family: Arial, Helvetica, sans-serif">
+    <table align="center" width="100%" cellpadding="0" cellspacing="0" style="padding: 40px 0">
+      <tr>
+        <td align="center">
+          <table width="600" cellpadding="0" cellspacing="0" style="background: #ffffff; border-radius: 8px; padding: 32px; color: #333333">
+            <tr>
+              <td>
+                <h2 style="margin: 0 0 16px">Hello <%= name %>,</h2>
+                <p style="margin: 0 0 16px; line-height: 1.6">
+                  We are returning the following products. Reference <strong><%= referenceNo %></strong>, dated <%= date %>.
+                </p>
+                <table width="100%" cellpadding="8" cellspacing="0" style="border-collapse: collapse; font-size: 14px">
+                  <tr style="background: #f4f6f9; text-align: left">
+                    <th>Product</th>
+                    <th style="text-align: right">Qty</th>
+                    <th style="text-align: right">Unit cost</th>
+                    <th style="text-align: right">Total</th>
+                  </tr>
+                  <% items.forEach(function (item) { %>
+                  <tr style="border-bottom: 1px solid #eeeeee">
+                    <td><%= item.name %></td>
+                    <td style="text-align: right"><%= item.qty %></td>
+                    <td style="text-align: right"><%= item.unitCost %></td>
+                    <td style="text-align: right"><%= item.total %></td>
+                  </tr>
+                  <% }) %>
+                  <tr><td colspan="3" style="text-align: right">Tax</td><td style="text-align: right"><%= totalTax %></td></tr>
+                  <tr><td colspan="3" style="text-align: right">Order tax</td><td style="text-align: right"><%= orderTax %></td></tr>
+                  <tr>
+                    <td colspan="3" style="text-align: right"><strong>Grand total</strong></td>
+                    <td style="text-align: right"><strong><%= grandTotal %></strong></td>
+                  </tr>
+                </table>
+                <% if (returnNote) { %>
+                <p style="margin: 16px 0 0; line-height: 1.6"><strong>Note:</strong> <%= returnNote %></p>
+                <% } %>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

@@ -69,6 +69,9 @@ export const requestLogger = async (
 
       console.log(logEntry);
 
+      // Vercel's disk is read-only; there the console line above is the log
+      if (process.env.VERCEL) return;
+
       await ensureLogDir();
       await fs.appendFile(todayLogPath(), `${logEntry}\n`, "utf8");
     } catch (error) {

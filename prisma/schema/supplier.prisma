@@ -22,7 +22,9 @@ model Supplier {
   createdById String?
   createdBy   User?   @relation("SupplierCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
-  products ProductSupplier[]
+  products  ProductSupplier[]
+  purchases Purchase[]
+  returns   PurchaseReturn[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

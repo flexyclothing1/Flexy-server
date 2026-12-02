@@ -1,0 +1,9 @@
+# Not uploaded by `vercel` CLI; Vercel installs and builds these itself.
+# Secrets go in Vercel → Project → Settings → Environment Variables, never in the upload.
+node_modules
+dist
+src/generated
+logs
+*.log
+.env
+.env.*

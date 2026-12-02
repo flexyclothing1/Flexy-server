@@ -1,0 +1,151 @@
+// ERP Phase 4: purchases from suppliers, their payments, and returns to suppliers.
+// Joins Supplier (who), Warehouse (where the stock goes) and Accounting (which
+// account pays). Quantities are whole pieces (Int) like the rest of the stock.
+
+enum PurchaseStatus {
+  ORDERED // a purchase order was sent; no stock
+  PENDING // no stock yet
+  PARTIAL // only the received quantity enters stock
+  RECEIVED // the full quantity enters stock
+}
+
+enum PurchasePaymentStatus {
+  DUE
+  PARTIAL
+  PAID
+}
+
+enum RefundMode {
+  CASH // the supplier pays back into a money account (CREDIT)
+  ADJUST_DUE // nothing moves; the amount reduces what we owe the supplier
+}
+
+model Purchase {
+  id            String                @id @default(uuid())
+  referenceNo   String                @unique
+  date          DateTime
+  supplierId    String?
+  supplier      Supplier?             @relation(fields: [supplierId], references: [id])
+  warehouseId   String
+  warehouse     Warehouse             @relation(fields: [warehouseId], references: [id])
+  status        PurchaseStatus
+  paymentStatus PurchasePaymentStatus @default(DUE)
+  itemCount     Int
+  totalQty      Int
+  totalReceived Int                   @default(0)
+  totalDiscount Decimal               @db.Decimal(14, 2) // SUM(line discount x qty)
+  totalTax      Decimal               @db.Decimal(14, 2) // SUM(line tax)
+  totalCost     Decimal               @db.Decimal(14, 2) // SUM(line total)
+  orderTaxRate  Decimal               @default(0) @db.Decimal(5, 2)
+  orderTax      Decimal               @default(0) @db.Decimal(14, 2)
+  orderDiscount Decimal               @default(0) @db.Decimal(14, 2)
+  shippingCost  Decimal               @default(0) @db.Decimal(14, 2)
+  grandTotal    Decimal               @db.Decimal(14, 2)
+  paidAmount    Decimal               @default(0) @db.Decimal(14, 2)
+  document      String?
+  note          String?
+  createdById   String?
+  createdBy     User?                 @relation("PurchaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  items    PurchaseItem[]
+  payments Payment[]
+  returns  PurchaseReturn[]
+
+  @@index([date])
+  @@index([supplierId])
+  @@index([warehouseId])
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([createdById])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id          String          @id @default(uuid())
+  purchaseId  String
+  purchase    Purchase        @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product         @relation(fields: [productId], references: [id])
+  variantId   String?
+  variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  qty         Int // ordered
+  received    Int // received so far
+  unitCost    Decimal         @db.Decimal(14, 2) // as entered
+  discount    Decimal         @default(0) @db.Decimal(14, 2) // per unit
+  // EXCLUDED: tax is added on top of the cost. INCLUDED: the cost already contains it.
+  taxMethod   VatType         @default(EXCLUDED)
+  taxRate     Decimal         @default(0) @db.Decimal(5, 2)
+  netUnitCost Decimal         @db.Decimal(14, 2) // cost per unit without tax, after discount
+  tax         Decimal         @default(0) @db.Decimal(14, 2)
+  total       Decimal         @db.Decimal(14, 2)
+  expireDate  DateTime?
+
+  @@index([purchaseId])
+  @@index([productId])
+  @@index([expireDate])
+  @@map("purchase_items")
+}
+
+model PurchaseReturn {
+  id            String        @id @default(uuid())
+  referenceNo   String        @unique
+  date          DateTime
+  purchaseId    String?
+  purchase      Purchase?     @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  supplierId    String?
+  supplier      Supplier?     @relation(fields: [supplierId], references: [id])
+  warehouseId   String
+  warehouse     Warehouse     @relation(fields: [warehouseId], references: [id])
+  refundMode    RefundMode    @default(CASH)
+  // Receives the refund when refundMode = CASH
+  accountId     String?
+  account       MoneyAccount? @relation(fields: [accountId], references: [id])
+  itemCount     Int
+  totalQty      Int
+  totalDiscount Decimal       @db.Decimal(14, 2)
+  totalTax      Decimal       @db.Decimal(14, 2)
+  totalCost     Decimal       @db.Decimal(14, 2)
+  orderTaxRate  Decimal       @default(0) @db.Decimal(5, 2)
+  orderTax      Decimal       @default(0) @db.Decimal(14, 2)
+  grandTotal    Decimal       @db.Decimal(14, 2)
+  document      String?
+  returnNote    String? // visible to the supplier
+  staffNote     String? // internal
+  createdById   String?
+  createdBy     User?         @relation("PurchaseReturnCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  items PurchaseReturnItem[]
+
+  @@index([date])
+  @@index([supplierId])
+  @@index([warehouseId])
+  @@index([purchaseId])
+  @@index([createdById])
+  @@map("purchase_returns")
+}
+
+model PurchaseReturnItem {
+  id          String          @id @default(uuid())
+  returnId    String
+  ret         PurchaseReturn  @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product         @relation(fields: [productId], references: [id])
+  variantId   String?
+  variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  qty         Int
+  unitCost    Decimal         @db.Decimal(14, 2)
+  discount    Decimal         @default(0) @db.Decimal(14, 2)
+  taxMethod   VatType         @default(EXCLUDED)
+  taxRate     Decimal         @default(0) @db.Decimal(5, 2)
+  netUnitCost Decimal         @db.Decimal(14, 2)
+  tax         Decimal         @default(0) @db.Decimal(14, 2)
+  total       Decimal         @db.Decimal(14, 2)
+
+  @@index([returnId])
+  @@index([productId])
+  @@map("purchase_return_items")
+}

@@ -40,20 +40,22 @@ model Product {
   sizeChartId String?
   sizeChart   SizeChart? @relation(fields: [sizeChartId], references: [id], onDelete: SetNull)
 
-  variants         ProductVariant[]
-  reviews          Review[]
-  orderItems       OrderItem[]
-  cartItems        CartItem[]
-  coupons          CouponProduct[]
-  posCartItems     PosCartItem[]
-  landingPages     LandingPage[]
-  returnItems      OrderReturnItem[]
-  flashSaleEntries FlashSaleProduct[]
-  suppliers        ProductSupplier[]
-  warehouseStocks  ProductWarehouse[]
-  stockMovements   StockMovement[]
-  transferItems    TransferItem[]
-  adjustmentItems  AdjustmentItem[]
+  variants            ProductVariant[]
+  reviews             Review[]
+  orderItems          OrderItem[]
+  cartItems           CartItem[]
+  coupons             CouponProduct[]
+  posCartItems        PosCartItem[]
+  landingPages        LandingPage[]
+  returnItems         OrderReturnItem[]
+  flashSaleEntries    FlashSaleProduct[]
+  suppliers           ProductSupplier[]
+  warehouseStocks     ProductWarehouse[]
+  stockMovements      StockMovement[]
+  transferItems       TransferItem[]
+  adjustmentItems     AdjustmentItem[]
+  purchaseItems       PurchaseItem[]
+  purchaseReturnItems PurchaseReturnItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -91,9 +93,11 @@ model ProductVariant {
   cartItems   CartItem[]
   returnItems OrderReturnItem[]
 
-  warehouseStocks ProductWarehouse[]
-  transferItems   TransferItem[]
-  adjustmentItems AdjustmentItem[]
+  warehouseStocks     ProductWarehouse[]
+  transferItems       TransferItem[]
+  adjustmentItems     AdjustmentItem[]
+  purchaseItems       PurchaseItem[]
+  purchaseReturnItems PurchaseReturnItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

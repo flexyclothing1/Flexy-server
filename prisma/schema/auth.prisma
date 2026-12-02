@@ -18,19 +18,29 @@ model User {
   staffRole   StaffRole? @relation(fields: [staffRoleId], references: [id], onDelete: Restrict)
 
   // Relations
-  sessions              Session[]
-  accounts              Account[]
-  admin                 Admin?
-  shop                  Shop?
-  orders                Order[]
-  cart                  Cart?
-  reviews               Review[]
-  notifications         Notification[]
-  processedOrderReturns OrderReturn[]  @relation("OrderReturnProcessedBy")
-  createdSuppliers      Supplier[]     @relation("SupplierCreatedBy")
-  createdTransfers      Transfer[]     @relation("TransferCreatedBy")
-  createdAdjustments    Adjustment[]   @relation("AdjustmentCreatedBy")
-  createdStockCounts    StockCount[]   @relation("StockCountCreatedBy")
+  sessions               Session[]
+  accounts               Account[]
+  admin                  Admin?
+  shop                   Shop?
+  orders                 Order[]
+  cart                   Cart?
+  reviews                Review[]
+  notifications          Notification[]
+  processedOrderReturns  OrderReturn[]    @relation("OrderReturnProcessedBy")
+  createdSuppliers       Supplier[]       @relation("SupplierCreatedBy")
+  createdTransfers       Transfer[]       @relation("TransferCreatedBy")
+  createdAdjustments     Adjustment[]     @relation("AdjustmentCreatedBy")
+  createdStockCounts     StockCount[]     @relation("StockCountCreatedBy")
+  createdPurchases       Purchase[]       @relation("PurchaseCreatedBy")
+  createdPurchaseReturns PurchaseReturn[] @relation("PurchaseReturnCreatedBy")
+  createdPayments        Payment[]        @relation("PaymentCreatedBy")
+  createdExpenses        Expense[]        @relation("ExpenseCreatedBy")
+  createdMoneyTransfers  MoneyTransfer[]  @relation("MoneyTransferCreatedBy")
+  createdPayrolls        Payroll[]        @relation("PayrollCreatedBy")
+  createdAttendances     Attendance[]     @relation("AttendanceCreatedBy")
+  employee               Employee?        @relation("EmployeeUser")
+  holidays               Holiday[]        @relation("HolidayRequester")
+  approvedHolidays       Holiday[]        @relation("HolidayApprovedBy")
 
   @@unique([email])
   @@index([role])

@@ -1,0 +1,113 @@
+// ERP Phase 5: departments, employees, attendance, leave and payroll.
+// Official working hours live on ErpSetting (hrmCheckIn / hrmCheckOut).
+
+model Department {
+  id        String     @id @default(uuid())
+  name      String // unique among active departments
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  employees Employee[]
+
+  @@index([isActive])
+  @@map("departments")
+}
+
+model Employee {
+  id           String     @id @default(uuid())
+  name         String
+  email        String // unique among active employees
+  phone        String
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  // Optional dashboard login (a staff account)
+  userId       String?    @unique
+  user         User?      @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
+  image        String?
+  address      String?
+  city         String?
+  country      String?
+  designation  String?
+  joiningDate  DateTime?
+  // Default payroll amount
+  basicSalary  Decimal?   @db.Decimal(14, 2)
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  attendances Attendance[]
+  payrolls    Payroll[]
+
+  @@index([departmentId])
+  @@index([isActive])
+  @@map("employees")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+}
+
+model Attendance {
+  id          String           @id @default(uuid())
+  date        DateTime         @db.Date
+  employeeId  String
+  employee    Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  checkIn     String // "09:55"
+  checkOut    String?
+  status      AttendanceStatus
+  note        String?
+  createdById String?
+  createdBy   User?            @relation("AttendanceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  // One record per employee per day
+  @@unique([employeeId, date])
+  @@index([date])
+  @@index([createdById])
+  @@map("attendances")
+}
+
+// Leave request. Auto-approved when the requester may approve leave.
+model Holiday {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation("HolidayRequester", fields: [userId], references: [id], onDelete: Cascade)
+  fromDate     DateTime @db.Date
+  toDate       DateTime @db.Date
+  note         String?
+  isApproved   Boolean  @default(false)
+  approvedById String?
+  approvedBy   User?    @relation("HolidayApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@index([fromDate])
+  @@map("holidays")
+}
+
+// Salary payment; debits a money account (sourceType PAYROLL)
+model Payroll {
+  id          String        @id @default(uuid())
+  referenceNo String        @unique
+  date        DateTime
+  month       String? // salary period "2026-10"
+  employeeId  String
+  employee    Employee      @relation(fields: [employeeId], references: [id])
+  accountId   String
+  account     MoneyAccount  @relation(fields: [accountId], references: [id])
+  amount      Decimal       @db.Decimal(14, 2)
+  method      PaymentMethod
+  note        String?
+  createdById String?
+  createdBy   User?         @relation("PayrollCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([date])
+  @@index([employeeId])
+  @@index([createdById])
+  @@map("payrolls")
+}

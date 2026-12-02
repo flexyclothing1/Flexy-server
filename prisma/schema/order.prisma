@@ -26,6 +26,7 @@ model Order {
   items         OrderItem[]
   notifications Notification[]
   returns       OrderReturn[]
+  payments      Payment[]
 
   discountAmount Float   @default(0)
   shippingFee    Float   @default(0)

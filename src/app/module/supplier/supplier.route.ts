@@ -5,6 +5,9 @@ import { validateRequest } from "../../middleware/validateRequest";
 import { multerUpload } from "../../config/multer.config";
 import { csvUpload } from "../../config/csvUpload.config";
 import { SupplierController } from "./supplier.controller";
+import { SupplierService } from "./supplier.service";
+import { handlePage } from "../../shared/respond";
+import { IQueryParams } from "../../interfaces/query.interface";
 import {
   bulkDeleteSupplierZodSchema,
   createSupplierZodSchema,
@@ -37,6 +40,12 @@ router.post(
 );
 
 router.get("/:id/ledger", SupplierController.getSupplierLedger);
+router.get(
+  "/:id/payments",
+  handlePage("Supplier payments retrieved", (req) =>
+    SupplierService.getSupplierPayments(req.params.id as string, req.query as IQueryParams),
+  ),
+);
 router.get("/:id", SupplierController.getSupplierById);
 router.patch(
   "/:id",

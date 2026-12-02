@@ -31,10 +31,21 @@ const storage = new CloudinaryStorage({
           ? "videos"
           : "images";
 
+    // Photos (JPG, PNG, ...) are stored as WebP: Cloudinary converts them on
+    // upload, caps the long side at 2000px and picks the quality, so a 3-4 MB
+    // camera JPG ends up a few hundred KB. GIF (animation), SVG and ICO
+    // keep their own format.
+    const keepFormat = ["image/gif", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"];
+    const toWebp = file.mimetype.startsWith("image/") && !keepFormat.includes(file.mimetype);
+
     return {
       folder: `shoemart/${folder}`,
       public_id: uniqueName,
       resource_type: "auto",
+      ...(toWebp && {
+        format: "webp",
+        transformation: [{ width: 2000, height: 2000, crop: "limit", quality: "auto:good" }],
+      }),
     };
   },
 });
